@@ -1,0 +1,39 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment: { POSTGRES_USER: cts, POSTGRES_PASSWORD: "${DB_PASSWORD:?set DB_PASSWORD}", POSTGRES_DB: cts }
+    volumes: [pgdata:/var/lib/postgresql/data, ./backups:/backups]
+    mem_limit: 768m
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://cts:${DB_PASSWORD}@db:5432/cts
+      REDIS_HOST: redis
+    depends_on: [db, redis]
+    mem_limit: 768m
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on: [backend]
+    mem_limit: 512m
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    volumes: [./nginx.conf:/etc/nginx/conf.d/default.conf:ro, ./certs:/etc/letsencrypt:ro]
+    depends_on: [frontend, backend]
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment: { PGPASSWORD: "${DB_PASSWORD}" }
+    volumes: [./backups:/backups]
+    entrypoint: ["/bin/sh", "-c", "while true; do pg_dump -h db -U cts cts | gzip > /backups/cts-$$(date +%F).sql.gz; find /backups -name '*.sql.gz' -mtime +14 -delete; sleep 86400; done"]
+    depends_on: [db]
+volumes: { pgdata: {} }

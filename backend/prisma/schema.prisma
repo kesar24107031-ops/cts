@@ -1,0 +1,249 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  EMPLOYEE
+}
+
+enum InteractionType {
+  INCOMING_CALL
+  OUTGOING_CALL
+  WHATSAPP
+  EMAIL
+  MEETING
+  OTHER
+}
+
+enum FollowUpOutcome {
+  CONNECTED
+  NO_ANSWER
+  CALL_BACK_LATER
+  INTERESTED
+  NOT_INTERESTED
+  MEETING_REQUIRED
+  PROPOSAL_SENT
+  NEGOTIATION
+  CONVERTED
+  REJECTED
+}
+
+enum MeetingType {
+  PHONE_CALL
+  ONLINE
+  IN_PERSON
+  CLIENT_VISIT
+  OFFICE
+}
+
+enum MeetingStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  mobile       String?
+  passwordHash String
+  role         Role     @default(EMPLOYEE)
+  active       Boolean  @default(true)
+  /// e.g. company.view, company.viewAll, company.add, company.edit, company.delete, company.export, followup.manage, meeting.manage, activity.add
+  permissions  String[]
+  createdAt    DateTime @default(now())
+
+  companies     Company[]
+  activities    Activity[]
+  followUps     FollowUp[]
+  meetings      Meeting[]  @relation("MeetingOrganizer")
+  participating Meeting[]  @relation("MeetingParticipants")
+  notifications Notification[]
+  logins        LoginHistory[]
+}
+
+model LoginHistory {
+  id     String   @id @default(cuid())
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  at     DateTime @default(now())
+}
+
+model LeadStatus {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  color     String    @default("#64748b")
+  sortOrder Int       @default(0)
+  isFinal   Boolean   @default(false)
+  companies Company[]
+}
+
+model LeadSource {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  companies Company[]
+}
+
+model Category {
+  id        String     @id @default(cuid())
+  name      String
+  parentId  String?
+  parent    Category?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children  Category[] @relation("CategoryTree")
+  companies Company[]
+  @@unique([name, parentId])
+}
+
+model Company {
+  id          String   @id @default(cuid())
+  name        String
+  logoUrl     String?
+  address     String?
+  city        String?
+  state       String?
+  pinCode     String?
+  country     String   @default("India")
+  website     String?
+  email       String?
+  phone       String?
+  gstNumber   String?
+  description String?
+  remarks     String?
+  statusId    String
+  status      LeadStatus  @relation(fields: [statusId], references: [id])
+  sourceId    String?
+  source      LeadSource? @relation(fields: [sourceId], references: [id])
+  assigneeId  String?
+  assignee    User?       @relation(fields: [assigneeId], references: [id])
+  categories  Category[]
+  createdAt   DateTime @default(now())
+  archivedAt  DateTime?
+  deletedAt   DateTime?
+
+  contacts      Contact[]
+  activities    Activity[]
+  followUps     FollowUp[]
+  meetings      Meeting[]
+  statusChanges StatusChange[]
+
+  @@index([assigneeId])
+  @@index([statusId])
+  @@index([deletedAt, archivedAt])
+  @@index([name])
+}
+
+model Contact {
+  id          String  @id @default(cuid())
+  companyId   String
+  company     Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name        String
+  designation String?
+  mobile      String?
+  email       String?
+  whatsapp    String?
+  remarks     String?
+  isPrimary   Boolean @default(false)
+  activities  Activity[]
+}
+
+model StatusChange {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  fromName  String?
+  toName    String
+  note      String?
+  byUserId  String?
+  at        DateTime @default(now())
+}
+
+model Activity {
+  id        String          @id @default(cuid())
+  companyId String
+  company   Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contactId String?
+  contact   Contact?        @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  userId    String?
+  user      User?           @relation(fields: [userId], references: [id])
+  type      InteractionType
+  summary   String
+  auto      Boolean         @default(false)
+  createdAt DateTime        @default(now())
+  @@index([companyId, createdAt])
+  @@index([userId, createdAt])
+}
+
+model FollowUp {
+  id             String           @id @default(cuid())
+  companyId      String
+  company        Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  assigneeId     String
+  assignee       User             @relation(fields: [assigneeId], references: [id])
+  dueAt          DateTime
+  notes          String?
+  outcome        FollowUpOutcome?
+  outcomeNotes   String?
+  completedAt    DateTime?
+  remindBeforeHrs Int             @default(24)
+  remindedBefore Boolean          @default(false)
+  remindedDue    Boolean          @default(false)
+  remindedOverdue Boolean         @default(false)
+  createdAt      DateTime         @default(now())
+  @@index([assigneeId, completedAt, dueAt])
+}
+
+model Meeting {
+  id             String        @id @default(cuid())
+  companyId      String
+  company        Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  type           MeetingType
+  startsAt       DateTime
+  endsAt         DateTime
+  location       String?
+  agenda         String?
+  notes          String?
+  outcome        String?
+  status         MeetingStatus @default(SCHEDULED)
+  organizerId    String
+  organizer      User          @relation("MeetingOrganizer", fields: [organizerId], references: [id])
+  participants   User[]        @relation("MeetingParticipants")
+  externalAttendees String[]
+  createdAt      DateTime      @default(now())
+  @@index([startsAt])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  title     String
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  @@index([userId, readAt, createdAt])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  action    String
+  target    String
+  targetId  String?
+  meta      Json?
+  at        DateTime @default(now())
+  @@index([target, targetId])
+  @@index([at])
+}
+
+model Setting {
+  key   String @id
+  value String
+}
