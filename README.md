@@ -5,11 +5,11 @@ Not yet: WhatsApp/Gmail/Calendar integrations, Excel import & merge, documents, 
 
 ## Run locally
 1. `cd backend && cp .env.example .env && npm i`
-2. `npx prisma migrate dev --name init && npm run seed` (seeds statuses, sources and an admin: admin@example.com / ChangeMe@123 — change it)
+2. `npx prisma migrate dev && npm run seed` (seeds statuses, sources and an admin: admin@example.com / ChangeMe@123 — change it)
 3. `npm run dev` (API on :4000), then `cd ../frontend && npm i && npm run dev` (:3000)
 
 ## Deploy (2 vCPU / 4 GB VPS)
-`cp .env.example .env`, edit, run `docker compose up -d --build`; run `npx prisma migrate dev --name init` once locally and commit `prisma/migrations` first. Daily gzipped pg_dump lands in `./backups` (14-day retention).
+`cp .env.example .env`, edit, then run `docker compose up -d --build`. Daily gzipped pg_dump lands in `./backups` (14-day retention).
 
 ## Employee permissions
 `company.view` `company.viewAll` `company.add` `company.edit` `company.delete` `company.export` `followup.manage` `meeting.manage` `activity.add`. Without `company.viewAll`, employees see only companies assigned to them.
